@@ -147,6 +147,7 @@ tr>:last-child{padding-right:0}
 /* stats */
 .stats{display:grid;grid-template-columns:auto auto;gap:1.5rem 2.6rem;margin:1.8rem 0;justify-content:start}
 .stats .big{font-size:3.4rem}
+.synimg{display:block;padding:0;margin:1.2rem 0 .4rem;border:1.5px solid var(--ink);background:#fff;cursor:zoom-in;max-width:56rem}.synimg::before{display:none!important}.synimg img{display:block;width:100%;height:auto}.synimg:hover{background:#fff}
 .stats .m{display:block;margin-top:.35rem;max-width:11rem}
 .dl{margin-top:1.4rem;border-top:1.5px solid var(--ink)}
 .dl div{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--hair);font-size:1.2rem}
@@ -429,6 +430,22 @@ dialog::backdrop{background:rgba(239,234,223,.88)}
     <p class="m req">Dashed line: required 100%</p></div>
   </div>
   <p class="note" style="margin-top:1.5rem;max-width:44rem">Test 1 never drops or rewrites, so it reaches only 70% of the FSM. Tests 2 to 5 cover S6, the S4 to S3 return and the S5 to S2 return.</p>
+ <div class="evs" style="margin-top:1.2rem"><span class="m" style="align-self:center;margin-right:.4rem">IMC screenshots:</span><button class="ev" data-img="img/tb_t1_1.png" data-cap="Test 1 only: coverage by instance (IMC).">Test 1 by state</button><button class="ev" data-img="img/tb_t1_2.png" data-cap="Test 1 only: block 95.05%, FSM 70% (IMC).">Test 1 metrics</button><button class="ev" data-img="img/tb_t1_3.png" data-cap="Test 1 only: FSM bubble diagram. Red edges and S6 are not covered.">Test 1 FSM</button><button class="ev" data-img="img/tb_full_1.png" data-cap="All 5 tests: IMC coverage window.">All 5 tests</button><button class="ev" data-img="img/tb_full_2.png" data-cap="All 5 tests: every state and edge covered.">All 5 FSM</button></div>
+ </div>
+</section>
+
+<section class="stop s-syn" data-name="Synthesis flow">
+ <div class="ed">
+  <h2>Synthesis flow in Genus</h2>
+  <p style="max-width:46rem">All three stages ran to completion: generic, mapping and optimization.</p>
+  <button class="ev synimg" data-img="img/syn_flow.png" data-cap="Genus summary of flow for syn_generic, syn_map and syn_opt (report Figure 29)."><img src="img/syn_flow.png" alt="Genus summary of flow table"></button>
+  <div class="stats" style="grid-template-columns:auto auto auto">
+   <div><b class="big">+91.409 ns</b><span class="m">worst slack after syn_opt, 100 ns clock</span></div>
+   <div><b class="big">0</b><span class="m">failing paths (TNS 0)</span></div>
+   <div><b class="big">1,536 → 1,018</b><span class="m" style="max-width:18rem">instances, generic gates to TSMC cells (1,129 after optimization)</span></div>
+  </div>
+  <p style="max-width:46rem">The count drops because one TSMC library cell often does the work of several generic gates. The final instance counts match the cell counts in the LEC reports.</p>
+  <p class="note" style="max-width:46rem">Power and density show 0 here because Genus does not report them at this step. Physical DRC is checked later, after layout.</p>
  </div>
 </section>
 
@@ -776,6 +793,7 @@ const CFG=[
  {cam:{...WALK,az:135},fx:WFX,sheet:'walk',ov:'dout'},
  {cam:ISO,fx:{patch:1},ov:'sig'},
  {cam:SIDE,ed:1},
+ {cam:SIDE,ed:1},
  {cam:{...ISO,h:11.6,el:42,fx:.635,fy:.55},fx:{scan:1,wash:.14},ov:'scan'},
  {cam:TOP,fx:{rings:1,wash:.5,washPads:.4},ov:'fp',pcam:{span:11.6,fy:.77}},
  {cam:{u:450,v:450,y:0,h:9.2,az:45,el:40,fx:.80,fy:.53},fx:{route:1,clk:1},ov:'pnr',pcam:{span:9,fy:.8}},
@@ -784,7 +802,7 @@ const CFG=[
  {cam:SIDE,ed:1},
  {cam:{...ISO,h:12.6,fx:.69,fy:.57}},
 ];
-const CHAP=[0,2,3,4,10,11,13,16,18];
+const CHAP=[0,2,3,4,10,11,14,17,19];
 let cur=-1,portrait=false,G=null,nogl=false;
 let F=STORY,fi=0,sub=8,play=null,sheetMode='off',sigDone=false,tryOn=false;
 
@@ -803,7 +821,7 @@ function setSheet(mode){sheetMode=mode;const on=mode!=='off';cls($('sheet'),'on'
 // portrait: stack the modules that matter for this stop under the state graph
 function layoutSheet(){
  const mods={fsm:[0,0],buf:BUF,hdr:HDR,crc:CRC,rul:RUL,out:OUT};let vb=[0,0,1040,736];
- const foc=(cur===18||cur===10)?['fsm','crc','buf']:FOCUS[cur]||['fsm'];
+ const foc=(cur===N-1||cur===10)?['fsm','crc','buf']:FOCUS[cur]||['fsm'];
  MODS.forEach(m=>E('m-'+m).style.display='');E('shead').style.display='';
  if(portrait){E('shead').style.display='none';
   MODS.forEach(m=>{if(!foc.includes(m))E('m-'+m).style.display='none';});
@@ -819,7 +837,7 @@ function layoutSheet(){
  ['buf','hdr','crc','rul','out'].forEach(m=>E('m-'+m).setAttribute('transform',`translate(${mods[m]})`));
  sv.setAttribute('viewBox',vb.join(' '));$('sheet').style.setProperty('--ar',vb[2]/vb[3]);
  if(portrait&&cur===8){E('hf0').style.display='none';E('hf2').style.display='none';}else{E('hf0').style.display='';E('hf2').style.display='';}
- focusMods(sheetMode==='plan'?['fsm']:(cur===18||cur===10)?null:FOCUS[cur]||null);
+ focusMods(sheetMode==='plan'?['fsm']:(cur===N-1||cur===10)?null:FOCUS[cur]||null);
 }
 
 /* ---------- playback ---------- */
@@ -873,7 +891,7 @@ function go(i,o={}){i=clamp(i,0,N-1);const dir=o.dir||0;
   if(C.sheet==='plan'){clearSheet();}
   if(G)G.setPads(null);
  }
- if(i===18){$('trytxt').textContent=TRY0;$('verdict').textContent='';}
+ if(i===N-1){$('trytxt').textContent=TRY0;$('verdict').textContent='';}
  drawOv();
 }
 function sigReveal(){sigDone=true;cls(secs[10],'done',true);cls(cyc,'on',false);setSheet('off');setScene(10,{});if(G)G.setPads(null);drawOv();}
@@ -1006,7 +1024,7 @@ function drawOv(){const kind=CFG[cur]&&CFG[cur].ov;let h='';const R=rem()/16;
 const PADN=[...PADS.L,...PADS.R,'data_out7','data_out6','data_out5','data_out4','data_out3','data_out2','data_out1','data_out0','data_in0','data_in1','data_in2','data_in3','data_in4','data_in5','data_in6','data_in7'];
 const PTYPE=n=>/^(VSS|VDD)/.test(n)?'#a58aa6':/^(test_mode|scan_en|tdi|tms|tdo)$/.test(n)?'#12a4b6':n==='spare'?'#d9dbdc':/^(data_out|output_valid)/.test(n)?'#3b3d49':'#aeb6f2';
 function flatOv(){let h='';const k=flatR.w/900,X=u=>f1(flatR.x+u*k),Y=v=>f1(flatR.y+v*k);
- const walking=sheetMode==='walk',col=(cur===10&&sigDone)?'#2a3bff':cur===12?'#12a4b6':'#a9b3ab';
+ const walking=sheetMode==='walk',col=(cur===10&&sigDone)?'#2a3bff':cur===13?'#12a4b6':'#a9b3ab';
  h+=`<g fill="${col}" opacity="${walking||sheetMode==='plan'?.45:1}">`;PP.SPANS.forEach(([a,b],r)=>{h+=`<rect x="${X(a)}" y="${Y(221.2+5.6*r)}" width="${f1((b-a)*k)}" height="${f1(4.8*k)}"/>`;});h+='</g>';
  const f=walking?F[fi]:null;
  PADN.forEach((n,i)=>{const s=i>>3,j=i&7,c0=pc(j);let fill=null;
