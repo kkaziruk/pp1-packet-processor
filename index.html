@@ -116,6 +116,21 @@ tr>:last-child{padding-right:0}
 .s-sig .before{position:absolute;left:2.5rem;top:6rem;width:27rem;transition:opacity .3s}
 .s-sig.done .before{opacity:0}
 .s-sig .col{width:27.5rem}
+
+/* floorplan: library beats */
+#lib{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .45s}
+#lib.on{opacity:1}
+.s-fp .col{transition:opacity .35s ease}
+.s-fp.lb .fp0{opacity:0;pointer-events:none}
+.s-fp .lib{opacity:0;pointer-events:none;transition:opacity .35s ease}
+.s-fp .lib.on{opacity:1;pointer-events:auto;transition:opacity .45s ease .15s}
+.lib .ct{margin-top:1.6rem;padding-top:1rem;border-top:1.5px solid var(--ink)}
+.lib .ct .big{font-size:4.2rem}
+.lib .ct .m{display:block;margin-top:.45rem}
+.lib .ct+p{margin-top:1.1rem}
+.lib .src{margin-top:1.4rem;font-size:.9rem;line-height:1.45;color:var(--ink3)}
+.lib .beat{font-family:var(--mono);font-size:.84rem;letter-spacing:.04em;color:var(--ink3);text-transform:uppercase;margin-bottom:.7rem}
+.libgo{margin-top:1.3rem}
 /* editorial */
 .ed{position:absolute;left:2.5rem;top:6rem;width:56rem}
 .ed h2{margin-bottom:1.6rem}
@@ -277,6 +292,7 @@ dialog::backdrop{background:rgba(239,234,223,.88)}
 <body>
 <canvas id="gl" aria-hidden="true"></canvas>
 <img id="flat" src="img/die.svg" alt="Drawing of the PP-1 die: pad ring, power rings and core.">
+<canvas id="lib" aria-hidden="true"></canvas>
 <svg id="ov" aria-hidden="true"></svg>
 <div id="prog"></div>
 <header id="bar"><span class="m">PP-1 · M27036</span><span class="m" id="count" aria-live="polite"></span></header>
@@ -464,7 +480,7 @@ dialog::backdrop{background:rgba(239,234,223,.88)}
 </section>
 
 <section class="stop s-fp" data-name="Floorplan">
- <div class="col">
+ <div class="col fp0">
   <h2>Floorplan</h2>
   <div class="dl">
    <div><span>Die</span><span>900 × 900 µm</span></div>
@@ -476,6 +492,28 @@ dialog::backdrop{background:rgba(239,234,223,.88)}
   </div>
   <p style="margin-top:1.2rem">Well taps are placed in the core. A special route brings the cell power rails down to METAL1.</p>
   <p class="note">Done in Innovus. Rings and stripes are the bright lines.</p>
+  <button class="ev libgo" id="libgo">Our chip as a library</button>
+ </div>
+ <div class="col lib" data-b="1">
+  <div class="beat">Floorplan · 1 of 3</div>
+  <h2>Our chip as a library</h2>
+  <p>Think of the core as a library. The cell rows are the shelves, and each logic cell is a book. The books are drawn at true size on 5.6 µm shelves.</p>
+  <div class="ct"><b class="big" data-n="1">1,129</b><span class="m">books (cells) in our design</span></div>
+  <p>They fill about 14% of the shelf space. Full shelves would hold about 8,000 at 180 nm.</p>
+ </div>
+ <div class="col lib" data-b="2">
+  <div class="beat">Floorplan · 2 of 3</div>
+  <h2>Same room, Apple's 3 nm</h2>
+  <p>Apple's A17 Pro in the iPhone 15 Pro is made in TSMC 3 nm. It fits about 183 million transistors in every mm². A 180 nm chip like the Pentium III fit about 0.27 million.</p>
+  <div class="ct"><b class="big" id="libn">1,129</b><span class="m">books that fit on the same shelves</span></div>
+  <p>That is about 690 times denser. Our core could hold about 4,900 copies of our whole chip.</p>
+ </div>
+ <div class="col lib" data-b="3">
+  <div class="beat">Floorplan · 3 of 3</div>
+  <h2>Where did our chip go?</h2>
+  <p>At 3 nm all 1,129 of our cells fit in a patch about 7 µm across, roughly the size of a red blood cell.</p>
+  <p>The 32 pads would not shrink. Bond wires and probe needles still need the same room, so a 3 nm version of our chip would be pads around empty space, on far more expensive wafers. That is why simple, rugged chips like ours are still made at 180 nm.</p>
+  <p class="src">"3 nm" is a product name, not the size of anything on the chip. Densities are whole-chip averages: A17 Pro, 19 billion transistors on 103.8 mm²; Pentium III Coppermine (Intel 180 nm, 2000), 28.1 million on 106 mm². Our cell area is 14% of the 479.64 × 478.24 µm core. Treat 690× as a rough figure.</p>
  </div>
 </section>
 
@@ -864,6 +902,112 @@ function pump(){if(!play)return;const now=performance.now()-play.t0;
 function finishPlay(){if(!play)return;const p=play;stopPlay();showFrame(p.b,8);if(p.done)p.done();}
 PP.state=()=>({cur,fi,sub,playing:!!play,frames:F.length,sigDone,tryOn});
 
+/* ---------- floorplan: library metaphor, 180 nm vs 3 nm ----------
+ Books = standard cells on 5.6 um rows (shelves), drawn at true size in die microns.
+ Shrink factor = sqrt(690): A17 Pro 19e9/103.8 mm^2 vs Pentium III 28.1e6/106 mm^2. */
+const FPI=names.indexOf('Floorplan');
+const LIB={K:690.5,N:1129,C0:[210,210.7],C1:[689.64,688.94]};
+LIB.S=1/Math.sqrt(LIB.K);LIB.cellA=.14*479.64*478.24;
+let libB=0,libT0=0,libRaf=0,libAnim=false;
+const libCv=$('lib'),libX=libCv.getContext('2d');
+// our 1,129 books inside the traced placement outline (same rows the 3D die uses)
+function libInit(){if(LIB.books)return;LIB.books=(()=>{let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ const WS=[2.8,3.4,4.5,5.6,5.6,6.7,7.8,9,11.2,14.6];const B=[];
+ PP.SPANS.forEach(([a,b],r)=>{const v=221.2+5.6*r;let u=a+rnd()*1.5;while(u<b){const w=WS[(rnd()*WS.length)|0];if(u+w>b+1.5)break;B.push([u,v,w-.6,r]);u+=w;}});
+ while(B.length>LIB.N)B.splice((rnd()*B.length)|0,1);
+ let cx=0,cy=0;B.forEach(b=>{cx+=b[0]+b[2]/2;cy+=b[1]+2.4;});LIB.cx=cx/B.length;LIB.cy=cy/B.length;
+ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;B.forEach(b=>{x0=Math.min(x0,b[0]);x1=Math.max(x1,b[0]+b[2]);y0=Math.min(y0,b[1]);y1=Math.max(y1,b[1]+4.8);});LIB.bb=[x0,y0,x1,y1];
+ return B;})();}
+// deterministic book widths for the filler shelves (in row-pitch units)
+LIB.fw=(()=>{const W=[2.8,3.4,4.5,5.6,5.6,6.7,7.8,9,11.2,14.6].map(w=>w/5.6);let seed=5;const a=[];for(let i=0;i<4096;i++){seed=(seed*16807)%2147483647;a.push(W[seed%W.length]);}return a;})();
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const fmtN=n=>n>=1e6?(n/1e6).toFixed(1)+' million':Math.round(n).toLocaleString('en-US');
+function libSet(b,instant){b=clamp(b,0,3);if(b>0)libInit();const prev=libB;libB=b;
+ const sec=secs[FPI];cls(sec,'lb',b>0);
+ sec.querySelectorAll('.lib').forEach(e=>cls(e,'on',+e.dataset.b===b));
+ cls(libCv,'on',b>0);
+ libAnim=!instant&&!reduce&&b>prev;libT0=performance.now();
+ if(b===2&&!libAnim)$('libn').textContent='≈ '+fmtN(LIB.N/.14*LIB.K);
+ if(b>0&&!libRaf)libRaf=requestAnimationFrame(libLoop);
+ drawOv();}
+$('libgo').onclick=e=>{e.currentTarget.blur();if(cur===FPI)libSet(1);};
+function libSize(){const d=devicePixelRatio||1,w=innerWidth,h=innerHeight;if(libCv.width!==Math.round(w*d)||libCv.height!==Math.round(h*d)){libCv.width=Math.round(w*d);libCv.height=Math.round(h*d);}libX.setTransform(d,0,0,d,0,0);}
+function libLoop(now){libRaf=0;if(libB===0&&!libCv.classList.contains('on')){return;}
+ if(libB===0){libRaf=requestAnimationFrame(libLoop);return;} // let it fade out
+ const dur=libB===1?1500:libB===2?4200:1400;let t=libAnim?clamp((now-libT0)/dur,0,1):1;
+ libDraw(libB,t);
+ if(libAnim&&t>=1){libAnim=false;drawOv();}
+ if(cur===FPI)libRaf=requestAnimationFrame(libLoop);}
+function libDraw(b,t){libSize();const X=libX;X.clearRect(0,0,innerWidth,innerHeight);
+ const p0=proj(LIB.C0[0],LIB.C0[1]),p1=proj(LIB.C1[0],LIB.C1[1]);
+ const k=(p1[0]-p0[0])/(LIB.C1[0]-LIB.C0[0]);const ky=(p1[1]-p0[1])/(LIB.C1[1]-LIB.C0[1]);
+ const sx=u=>p0[0]+(u-LIB.C0[0])*k,sy=v=>p0[1]+(v-LIB.C0[1])*ky;
+ const cw=p1[0]-p0[0],ch=p1[1]-p0[1];
+ // paper floor
+ X.fillStyle='#fbf8f0';X.fillRect(p0[0],p0[1],cw,ch);
+ // morph scale
+ let s=1,wave=0;
+ if(b===2){const e=ease(t);s=Math.exp(Math.log(LIB.S)*e);wave=ease(clamp((t-.12)/.88,0,1));}
+ else if(b===3){s=LIB.S;wave=1;}
+ const pitch=5.6*s*ky; // shelf pitch on screen
+ X.save();X.beginPath();X.rect(p0[0],p0[1],cw,ch);X.clip();
+ // shelves
+ if(pitch>=3){X.strokeStyle='rgba(29,30,36,.12)';X.lineWidth=1;X.beginPath();
+  const r0=b===1?0:0;for(let v=LIB.C0[1];v<=LIB.C1[1];v+=5.6*s){const y=Math.round(sy(v))+.5;X.moveTo(p0[0],y);X.lineTo(p1[0],y);}X.stroke();}
+ // filler books on the shrunk shelves, spreading out from our cluster
+ if(b>=2&&wave>0){const ccx=sx(LIB.cx),ccy=sy(LIB.cy);const R=wave*Math.hypot(Math.max(ccx-p0[0],p1[0]-ccx),Math.max(ccy-p0[1],p1[1]-ccy))*1.02;
+  X.save();X.beginPath();X.arc(ccx,ccy,Math.max(R,.1),0,7);X.clip();
+  const tA=b===3?1:clamp((t-.8)/.2,0,1);
+  if(pitch<1.7&&tA<1){X.globalAlpha=1-tA;X.fillStyle='rgba(18,164,182,.4)';X.fillRect(p0[0],p0[1],cw,ch);X.globalAlpha=1;}
+  if(tA>0){// 70 x 70 tiles: each is one copy of our whole chip, cells packed tight (6.82 um square)
+   const T=Math.sqrt(LIB.cellA/LIB.K),n=Math.floor((LIB.C1[0]-LIB.C0[0])/T);X.globalAlpha=tA;X.fillStyle='rgba(18,164,182,.6)';
+   for(let i=0;i<n;i++)for(let j=0;j<n;j++){const x=sx(LIB.C0[0]+i*T),y=sy(LIB.C0[1]+j*T);X.fillRect(x+.5,y+.5,T*k-1.2,T*ky-1.2);}X.globalAlpha=1;}
+  if(pitch<1.7){}
+  else{X.fillStyle='rgba(18,164,182,.5)';const rows=Math.ceil(ch/pitch);let fi=0;
+   for(let r=0;r<rows;r++){const y=p0[1]+r*pitch;if(Math.abs(y-ccy)>R+pitch)continue;
+    const half=Math.sqrt(Math.max(0,R*R-(y-ccy)*(y-ccy)));let x=Math.max(p0[0],ccx-half);x-= (x-p0[0])%pitch;fi=(r*131)&4095;
+    const xe=Math.min(p1[0],ccx+half);while(x<xe){const w=LIB.fw[fi++&4095]*pitch;X.fillRect(x+.3,y+pitch*.08,Math.max(w-pitch*.11,.4),pitch*.86);x+=w;}}}
+  X.restore();}
+ // our books: cobalt, shrinking toward their centre
+ const cxu=LIB.cx,cyu=LIB.cy;const drop=b===1?t:1;
+ X.fillStyle='#2a3bff';
+ for(let i=0;i<LIB.books.length;i++){const B=LIB.books[i];
+  let a=1,dy=0;if(b===1&&libAnim){const d=clamp(drop*1.6-(B[3]/63)*.6,0,1);a=d;dy=(1-ease(d))*-8;}
+  if(a<=0)continue;
+  const u=cxu+(B[0]-cxu)*s,v=cyu+(B[1]-cyu)*s;
+  const w=Math.max(B[2]*s*k,.35),h=Math.max(4.8*s*ky,.35);
+  X.globalAlpha=a;X.fillRect(sx(u),sy(v)+dy,w,h);}
+ X.globalAlpha=1;
+ // speck marker once it gets tiny
+ if(b>=2&&s<.15){const c=[sx(cxu),sy(cyu)];const al=b===3?1:clamp((.15-s)/.08,0,1);X.strokeStyle='rgba(229,72,77,'+al+')';X.lineWidth=1.5;X.beginPath();X.arc(c[0],c[1],9*rem()/16,0,7);X.stroke();}
+ X.restore();
+ // core outline
+ X.strokeStyle='#1d1e24';X.lineWidth=1.5;X.strokeRect(p0[0]+.75,p0[1]+.75,cw-1.5,ch-1.5);
+ // counter
+ if(b===2&&libAnim){const n=Math.max(LIB.N,LIB.N/.14/(s*s)*Math.min(1,wave*wave*1.15));$('libn').textContent=(t>=1?'≈ ':'')+fmtN(t>=1?LIB.N/.14*LIB.K:n);}
+ // magnifier
+ if(b===3){const e=libAnim?ease(t):1;const M=LIB.mag(sx,sy,k,ky);const r=M.r*e;if(r<1)return;
+  const c=[sx(cxu),sy(cyu)];
+  X.strokeStyle='rgba(29,30,36,.6)';X.lineWidth=1;X.setLineDash([4,3]);X.beginPath();
+  const ang=Math.atan2(M.y-c[1],M.x-c[0]);X.moveTo(c[0]+Math.cos(ang)*9*rem()/16,c[1]+Math.sin(ang)*9*rem()/16);X.lineTo(M.x-Math.cos(ang)*r,M.y-Math.sin(ang)*r);X.stroke();X.setLineDash([]);
+  X.save();X.beginPath();X.arc(M.x,M.y,r,0,7);X.fillStyle='#fbf8f0';X.fill();X.clip();
+  const Z=M.z;// screen px per micron inside the lens, relative to the shrunk cluster
+  X.strokeStyle='rgba(29,30,36,.1)';X.lineWidth=1;X.beginPath();
+  for(let v=-40;v<=40;v++){const y=M.y+(v*5.6*s)*Z;X.moveTo(M.x-r,y);X.lineTo(M.x+r,y);}X.stroke();
+  X.fillStyle='#2a3bff';for(const B of LIB.books){X.fillRect(M.x+(B[0]-cxu)*s*Z,M.y+(B[1]-cyu)*s*Z,Math.max(B[2]*s*Z,.4),4.8*s*Z);}
+  X.restore();X.strokeStyle='#1d1e24';X.lineWidth=1.5;X.beginPath();X.arc(M.x,M.y,r,0,7);X.stroke();}
+}
+// lens: centred in the empty lower right of the core, sized so the whole cluster fits
+LIB.mag=(sx,sy,k,ky)=>{const x=sx(548),y=sy(560),r=Math.min((LIB.C1[0]-LIB.C0[0])*k*.25,(LIB.C1[1]-LIB.C0[1])*ky*.25);
+ const bw=(LIB.bb[2]-LIB.bb[0])*LIB.S,bh=(LIB.bb[3]-LIB.bb[1])*LIB.S;const z=(2*r*.78)/Math.max(bw,bh);return {x,y,r,z};};
+function libOv(R){if(libAnim||!LIB.books||portrait)return '';let h='';
+ if(libB===1){h+=tag(proj(LIB.bb[2]-14,330),'books = cells, true size',60*R,-24*R,'start')
+  +tag(proj(640,620),'empty shelves (cell rows)',-20*R,-34*R,'end');}
+ else if(libB===2){h+=tag(proj(LIB.cx+6,LIB.cy-6),'our 1,129 books',44*R,-56*R,'start')+tag(proj(625,575),'each tile = one copy of our chip',-14*R,-44*R,'end');}
+ else if(libB===3){const r=(LIB.C1[0]-LIB.C0[0])*.25;h+=tag(proj(548-r*.7,560+r*.7),'zoomed in: all 1,129 cells',-40*R,40*R,'end')
+  +tag(proj(LIB.cx+6,LIB.cy-6),'our chip at 3 nm, ~7 µm',44*R,-56*R,'start')+tag(proj(860,pc(0)),'pads stay the same size',10*R,-70*R,'end');}
+ return h;}
+
 /* ---------- navigation ---------- */
 const snap=$('snap');snap.innerHTML='<i></i>'.repeat(N);
 let scrollLock=0;
@@ -872,6 +1016,7 @@ function go(i,o={}){i=clamp(i,0,N-1);const dir=o.dir||0;
  stopPlay();const was=cur;cur=i;
  if(tryOn&&i!==18)endTry();
  secs.forEach((s,k)=>cls(s,'on',k===i));
+ if(i===FPI)libSet(dir<0&&was===FPI+1?3:0,true);else if(was===FPI)libSet(0,true);
  $('count').textContent=`${String(i+1).padStart(2,'0')} / ${N} · ${names[i]}`;
  $('prog').style.width=((i)/(N-1)*100)+'%';
  const C=CFG[i];
@@ -895,8 +1040,8 @@ function go(i,o={}){i=clamp(i,0,N-1);const dir=o.dir||0;
  drawOv();
 }
 function sigReveal(){sigDone=true;cls(secs[10],'done',true);cls(cyc,'on',false);setSheet('off');setScene(10,{});if(G)G.setPads(null);drawOv();}
-function next(){if(play){finishPlay();return;}go(cur+1,{dir:1});}
-function back(){go(cur-1,{dir:-1});}
+function next(){if(play){finishPlay();return;}if(cur===FPI&&libB<3){libSet(libB+1);return;}go(cur+1,{dir:1});}
+function back(){if(cur===FPI&&libB>0){libSet(libB-1,true);return;}go(cur-1,{dir:-1});}
 function stepClock(d){ // inspection mode
  if(tryOn){stopPlay();showFrame(fi+d,8,true);return;}
  if(!(PHASE[cur]))return;stopPlay();const t=clamp(fi+d,0,29);
@@ -1008,6 +1153,7 @@ function drawOv(){const kind=CFG[cur]&&CFG[cur].ov;let h='';const R=rem()/16;
  } else if(kind==='dout'&&!portrait){h+=tag(proj(pc(7),-5),'data_out[0]',34*R,38*R,'start')+tag(proj(905,pc(6)),'output_valid',-30*R,40*R,'end');
  } else if(kind==='sig'&&sigDone){h+=tag(proj(410,300,.03),'placed cells',90*R,-120*R,'start');
  } else if(kind==='scan'){h+=tag(proj(pc(0)-10,905),'data_in[0]',-8*R,58*R,'end')+tag(proj(pc(7),905),'data_in[7]',-30*R,46*R,'end')+tag(proj(pc(7)+20,-4),'data_out[0]',26*R,-44*R,'middle')+tag(proj(pc(0),-4),'data_out[7]',-40*R,-40*R,'end')+tag(proj(-4,pc(3)),'input_en',-50*R,-10*R,'end')+tag(proj(905,pc(6)),'output_valid',30*R,50*R,'start');
+ } else if(kind==='fp'&&libB>0){h+=libOv(R);
  } else if(kind==='fp'){
   h+=dim([0,0],[900,0],'die 900 µm',-30*R)+dim([900,0],[900,900],'900 µm',-30*R,{dx:30*R})
    +dim([210,900],[690,900],'core 479.64 µm',26*R,{ext:[210,690]})+dim([0,210],[0,690],'478.24 µm',26*R,{dx:-36*R,ext:[210,690],vert:1})
