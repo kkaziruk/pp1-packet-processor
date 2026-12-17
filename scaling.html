@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PP-1: what if we filled the chip?</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ivory:#efeadf;--paper:#fbf8f0;--ink:#1d1e24;--ink2:#3b3c44;--ink3:#6d6e75;--hair:rgba(29,30,36,.2);--cobalt:#2a3bff;--cyan:#12a4b6;--red:#e5484d;--al:#d9dbdc;
+--sans:Geist,"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--ivory);color:var(--ink);font-family:var(--sans)}
+body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(360px,.95fr);gap:3vw;padding:3.2vw 3.6vw 5.5vw;overflow:hidden}
+.left{display:flex;align-items:center;justify-content:center;min-height:0}
+canvas{width:min(100%,82vh);aspect-ratio:1;display:block}
+.right{display:flex;flex-direction:column;justify-content:center;gap:2.2vh;min-width:0}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+h1{font-size:clamp(26px,2.6vw,42px);font-weight:600;line-height:1.1;letter-spacing:-.01em;min-height:2.3em}
+.lede{font-size:clamp(15px,1.15vw,19px);line-height:1.45;color:var(--ink2);min-height:4.4em}
+.g{border-top:1px solid var(--hair);padding-top:1.4vh}
+.gh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.8vh}
+.gn{font-size:14px;font-weight:600}
+.gv{font-family:var(--mono);font-size:clamp(16px,1.3vw,22px);font-weight:600}
+.bar{position:relative;height:12px;background:var(--paper);border:1px solid var(--hair);border-radius:2px;overflow:visible}
+.fill{position:absolute;left:0;top:0;bottom:0;background:var(--cobalt);border-radius:1px}
+.lim{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--red)}
+.lim span{position:absolute;top:22px;right:4px;font-family:var(--mono);font-size:10.5px;color:var(--red);white-space:nowrap}
+.gs{font-size:12.5px;color:var(--ink3);margin-top:.6vh;min-height:1.3em}
+.bad .fill{background:var(--red)} .bad .gv{color:var(--red)}
+.nav{position:fixed;left:3.6vw;right:3.6vw;bottom:2vw;display:flex;align-items:center;gap:14px;font-family:var(--mono);font-size:12px;color:var(--ink3)}
+.nav button{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--hair);padding:7px 14px;border-radius:3px;cursor:pointer}
+.dots{display:flex;gap:6px}.dots i{width:22px;height:3px;background:var(--hair)}.dots i.on{background:var(--ink)}
+.note{margin-left:auto}
+@media (max-width:900px){body{grid-template-columns:1fr;overflow:auto}}
+</style>
+</head>
+<body>
+<div class="left"><canvas id="c" width="1400" height="1400"></canvas></div>
+<div class="right">
+  <div class="kicker" id="k">1 / 5</div>
+  <h1 id="t"></h1>
+  <p class="lede" id="l"></p>
+  <div class="g" id="gU"><div class="gh"><span class="gn">Core utilization</span><span class="gv" id="vU"></span></div>
+    <div class="bar"><div class="fill" id="fU"></div><div class="lim" style="left:80%"><span>~80% routing gets hard</span></div></div><div class="gs" id="sU"></div></div>
+  <div class="g" id="gS"><div class="gh"><span class="gn">Timing: longest path vs clock</span><span class="gv" id="vS"></span></div>
+    <div class="bar"><div class="fill" id="fS"></div><div class="lim" style="left:100%"><span>clock edge</span></div></div><div class="gs" id="sS"></div></div>
+  <div class="g" id="gI"><div class="gh"><span class="gn">Worst IR drop</span><span class="gv" id="vI"></span></div>
+    <div class="bar"><div class="fill" id="fI"></div><div class="lim" style="left:50%"><span>5% budget = 81 mV</span></div></div><div class="gs" id="sI"></div></div>
+</div>
+<div class="nav"><button id="pb">&larr; Back</button><button id="nb">Next &rarr;</button><div class="dots" id="dots"></div>
+<span class="note">Scenes 2-4 are linear estimates from our signoff numbers, not new runs.</span></div>
+<script>
+const S=[
+ {t:"17.6% of the core is used. Did we waste the chip?",
+  l:"Our ~1,200 cells sit in one cluster. The 32 pads fixed the die at 900 \u00d7 900 \u00b5m, so most of the core is empty.",
+  u:17.6,p:6.9,clk:100,ir:3.2,fill:0,stripes:1,
+  su:"34,563 \u00b5m\u00b2 of cells in a 480 \u00d7 478 \u00b5m core",ss:"6.9 ns path, 100 ns clock: 90.6 ns slack",si:"3.2 mV of 1,620 mV (0.2%)"},
+ {t:"So fill it: pipeline the packet processor.",
+  l:"Four stages work at once, each with its own small FSM and buffer: receive, check (length + CRC), rules, output. Packet 2 arrives while packet 1 is checked.",
+  u:85,p:7.3,clk:100,ir:16,fill:1,stripes:1,
+  su:"\u2248 5\u00d7 the cells",ss:"Stages sit side by side, so the longest chain barely grows",si:"5\u00d7 the current \u2248 5\u00d7 the drop: \u2248 16 mV (1%)"},
+ {t:"Timing and power survive. The wiring is what runs out.",
+  l:"At 85% every wire competes for the same routing tracks on six metal layers. That, not slack or IR drop, is the first wall.",
+  u:85,p:7.3,clk:100,ir:16,fill:1,stripes:1,cong:1,
+  su:"Above ~80% the router may not finish",ss:"Still ~90 ns of slack",si:"Still only 1% of the supply"},
+ {t:"Turn the clock up 10\u00d7 and power is the problem.",
+  l:"10\u00d7 the clock ticks means 10\u00d7 the current. With the full chip that is about 160 mV of drop, twice the budget. The fix is lower resistance: more and wider power stripes, more power pads.",
+  u:85,p:7.3,clk:10,ir:160,fill:1,stripes:2,cong:1,
+  su:"Same full chip",ss:"7.3 ns path in a 10 ns clock: slack nearly gone",si:"\u2248 160 mV: over the 81 mV budget"},
+ {t:"17% was not waste. It was the pads.",
+  l:"32 pads set the die size; our logic fills what it needs. Filling the chip would cost routing room first, then power at higher speed. Timing had margin to spare.",
+  u:17.6,p:6.9,clk:100,ir:3.2,fill:0,stripes:1,
+  su:"Pad-limited, not core-limited",ss:"90.6 ns of slack at 10 MHz",si:"3.2 mV worst case, signoff"}
+];
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=1400,K=W/900;
+const C={ivory:'#efeadf',paper:'#fbf8f0',ink:'#1d1e24',ink3:'#6d6e75',hair:'rgba(29,30,36,.2)',cobalt:'#2a3bff',cyan:'#12a4b6',red:'#e5484d',al:'#d9dbdc'};
+const core={x0:210,y0:211,x1:690,y1:689};
+// deterministic random
+let seed=7;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+// placement rows
+const ROWH=7.2,rows=[];for(let y=core.y0+4;y+ROWH<=core.y1-4;y+=ROWH)rows.push(y);
+const cellsA=[],cellsB=[];const cx=core.x0+0.33*480,cy=core.y0+0.5*478;
+const coreArea=480*478;let aA=0;
+// cluster: ellipse sized for 17.6%
+const target=0.176*coreArea,rx=Math.sqrt(target/Math.PI/0.82)*1.05,ry=rx*0.95;
+rows.forEach(y=>{let xx=core.x0+4;while(xx<core.x1-4){const w=2+R()*9;const dx=(xx+w/2-cx)/rx,dy=(y+ROWH/2-cy)/ry;
+ const inE=dx*dx+dy*dy<1;if(inE&&R()<0.9){cellsA.push([xx,y,w]);aA+=w*ROWH}else if(R()<0.86){cellsB.push([xx,y,w,Math.floor((xx-core.x0)/120)])}xx+=w+0.6}});
+cellsB.sort((a,b)=>a[3]-b[3]||(R()-.5));
+const stageN=["RECEIVE","CHECK","RULES","OUTPUT"];
+// pads
+const padN={left:["clk","rst","start","input_en","last_byte","test_mode","scan_en","tdi"],
+ right:["tdo","output_valid","VDD","VSS","VDD_IO","VSS_IO","tms","blank"],
+ bottom:["din0","din1","din2","din3","din4","din5","din6","din7"],top:["dout7","dout6","dout5","dout4","dout3","dout2","dout1","dout0"]};
+let st={u:17.6,p:6.9,clk:100,ir:3.2,fill:0,stripes:1,cong:0},from={...st},to={...st},t0=0,cur=0;
+const ease=v=>v<.5?2*v*v:1-Math.pow(-2*v+2,2)/2;
+function draw(){
+ x.setTransform(K,0,0,K,0,0);x.clearRect(0,0,900,900);
+ x.fillStyle=C.paper;x.fillRect(0,0,900,900);x.strokeStyle=C.ink;x.lineWidth=1.2;x.strokeRect(1,1,898,898);
+ // pads
+ const pitch=(900-2*160)/8;x.font='500 9px "Geist Mono",monospace';x.textAlign='center';x.textBaseline='middle';
+ const pad=(px,py,w,h,label,rot,isP)=>{x.fillStyle=isP?'#c9ccd8':C.al;x.fillRect(px,py,w,h);x.strokeStyle=C.hair;x.lineWidth=.8;x.strokeRect(px,py,w,h);
+  x.save();x.translate(px+w/2,py+h/2);x.rotate(rot);x.fillStyle=C.ink;x.fillText(label,0,0);x.restore();};
+ for(let i=0;i<8;i++){const o=160+i*pitch+4;
+  pad(8,o,150,pitch-8,padN.left[i],0,0);
+  pad(742,o,150,pitch-8,padN.right[i],0,/V(DD|SS)/.test(padN.right[i]));
+  pad(o,742,pitch-8,150,padN.bottom[i],-Math.PI/2,0);
+  pad(o,8,pitch-8,150,padN.top[i],-Math.PI/2,0);}
+ x.fillStyle='#e6e3da';[[8,8],[742,8],[8,742],[742,742]].forEach(([a,b])=>x.fillRect(a,b,150,150));
+ // core
+ x.fillStyle='#f6f2e8';x.fillRect(core.x0,core.y0,480,478);
+ // cells A
+ x.fillStyle=C.ink;cellsA.forEach(([a,b,w])=>x.fillRect(a,b+.6,w,ROWH-1.2));
+ // cells B (fill)
+ const nB=Math.round(cellsB.length*st.fill);const cols=['#2a3bff','#12a4b6','#5b4bd6','#1d1e24'];
+ for(let i=0;i<nB;i++){const [a,b,w,s]=cellsB[i];x.fillStyle=cols[Math.min(s,3)]+'cc';x.fillRect(a,b+.6,w,ROWH-1.2)}
+ if(st.fill>.6){x.globalAlpha=Math.min(1,(st.fill-.6)/.3);x.font='600 15px "Geist Mono",monospace';
+  stageN.forEach((n,i)=>{const bx=core.x0+i*120+60;x.fillStyle=C.paper;x.fillRect(bx-48,core.y0+10,96,22);x.fillStyle=C.ink;x.fillText(n,bx,core.y0+21)});x.globalAlpha=1}
+ // congestion overlay
+ if(st.cong>0){for(let gx=core.x0;gx<core.x1;gx+=40)for(let gy=core.y0;gy<core.y1;gy+=40){const h=(Math.sin(gx*.05)+Math.cos(gy*.07)+2)/4;
+  x.fillStyle=`rgba(229,72,77,${(0.12+0.35*h)*st.cong})`;x.fillRect(gx,gy,38,38)}}
+ // rings and stripes
+ x.strokeStyle=C.cobalt;x.lineWidth=6;x.globalAlpha=.55;x.strokeRect(core.x0-22,core.y0-22,524,522);x.globalAlpha=.4;x.lineWidth=3.4;
+ const sp=100/st.stripes;for(let sx=core.x0+60;sx<core.x1;sx+=sp){x.beginPath();x.moveTo(sx,core.y0-22);x.lineTo(sx,core.y1+22);x.stroke()}
+ for(let sy=core.y0+60;sy<core.y1;sy+=sp){x.beginPath();x.moveTo(core.x0-22,sy);x.lineTo(core.x1+22,sy);x.stroke()}
+ x.globalAlpha=1;
+ // dims
+ x.fillStyle=C.ink3;x.font='500 11px "Geist Mono",monospace';x.fillText('900 \u00b5m',450,175);
+}
+function gauges(){
+ const g=(id,f,txt,bad)=>{document.getElementById('f'+id).style.width=Math.min(100,f)+'%';document.getElementById('v'+id).textContent=txt;document.getElementById('g'+id).classList.toggle('bad',!!bad)};
+ g('U',st.u,st.u.toFixed(1)+'%',st.u>80);
+ const frac=st.p/st.clk*100;g('S',frac,(st.clk-st.p).toFixed(1)+' ns slack',frac>60);
+ g('I',st.ir/162*100,st.ir.toFixed(1)+' mV',st.ir>81);
+}
+function go(i){cur=Math.max(0,Math.min(S.length-1,i));const s=S[cur];from={...st};to={u:s.u,p:s.p,clk:s.clk,ir:s.ir,fill:s.fill,stripes:s.stripes,cong:s.cong||0};t0=performance.now();
+ document.getElementById('k').textContent=(cur+1)+' / '+S.length;document.getElementById('t').textContent=s.t;document.getElementById('l').textContent=s.l;
+ document.getElementById('sU').textContent=s.su;document.getElementById('sS').textContent=s.ss;document.getElementById('sI').textContent=s.si;
+ document.getElementById('dots').innerHTML=S.map((_,j)=>'<i class="'+(j<=cur?'on':'')+'"></i>').join('');}
+function loop(now){const d=cur===1?2600:1200;let v=Math.min(1,(now-t0)/d);v=ease(v);
+ for(const k in to){st[k]=(k==='stripes'?(v<.5?from[k]:to[k]):from[k]+(to[k]-from[k])*v)}
+ // IR drop: log-ish visual so 3 -> 16 -> 160 reads clearly; display value interpolated
+ draw();gauges();requestAnimationFrame(loop)}
+document.getElementById('nb').onclick=()=>go(cur+1);document.getElementById('pb').onclick=()=>go(cur-1);
+addEventListener('keydown',e=>{if(['ArrowRight',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();go(cur+1)}if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();go(cur-1)}});
+cv.onclick=()=>go(cur+1);
+const q=new URLSearchParams(location.search).get('s');go(q?+q:0);st={...to};from={...to};requestAnimationFrame(loop);
+</script>
+</body>
+</html>
